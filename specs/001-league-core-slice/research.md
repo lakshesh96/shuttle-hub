@@ -237,11 +237,18 @@ deploy rather than trusting this table.
 | S3 | static bundle, a few MB | 0.05 |
 | CloudFront | well inside 1TB / 10M requests | 0.00 — free tier |
 | CloudWatch Logs | 14-day retention | 0.50 |
-| Route 53 | one hosted zone, only if a custom domain is used | 0.75 |
-| **Total** | | **~1.70** |
+| Route 53 | not used — see the domain decision below | 0.00 |
+| **Total** | | **~0.95** |
 
-Roughly 8% of the 20 AUD ceiling. The headroom matters: it means an unexpected traffic spike or a
+Under 5% of the 20 AUD ceiling. The headroom matters: it means an unexpected traffic spike or a
 retry storm cannot quietly bankrupt the project before the alarm fires.
+
+**Domain, decided 2026-08-18**: the app is served on the default `*.cloudfront.net` hostname. No
+Route 53 hosted zone, no ACM certificate, no DNS to manage. At 0.75 AUD/month a hosted zone would
+have been the single largest line in this table — more than everything else combined — for a
+cosmetic gain to an audience of forty people who will reach the app from a bookmark or a WhatsApp
+link. Revisit whenever a nicer URL is worth roughly doubling the running cost; nothing in the design
+depends on the hostname, so switching later is a CloudFront alias and a DNS record.
 
 **Required before first deploy** (Principle II): an AWS Budget with an alarm at 20 AUD, defined in
 CDK alongside everything else. Log retention is set explicitly to 14 days, because CloudWatch's
@@ -274,8 +281,8 @@ here, and Principle VII says they wait until one appears.
 
 ## Open items carried into implementation
 
-None blocking. Two things to settle during build rather than now:
+None blocking. One thing to settle during build rather than now:
 
-1. **Custom domain or CloudFront default hostname.** A hosted zone is 0.75 AUD/month and a
-   `*.cloudfront.net` URL is free and ugly. No architectural consequence either way.
-2. **Log retention tuning.** 14 days is a starting guess; adjust once real log volume is visible.
+1. **Log retention tuning.** 14 days is a starting guess; adjust once real log volume is visible.
+
+*Resolved 2026-08-18: the custom domain question — default CloudFront hostname, see §11.*

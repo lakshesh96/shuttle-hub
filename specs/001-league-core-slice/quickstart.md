@@ -164,6 +164,14 @@ for each affected player, and a full replay reproduces the recomputed values exa
 3. As a player, try `PUT /matches/{id}/outcome` with a walkover. **Expect**: `403` — admin-only.
 4. Close the session, then have a player try to amend. **Expect**: `403`.
 
+### V12b — Session closes with zero admin score entry (SC-014)
+
+Run a whole session in which all four players on every court enter their own scores and the admin
+enters none.
+
+**Expect**: the session closes automatically on the last player-entered result, the points winner is
+finalised, and the admin's only involvement was creating the session and the rounds.
+
 ### V13 — Cost
 
 After a week of real use:
@@ -173,14 +181,22 @@ aws ce get-cost-and-usage --time-period Start=<...>,End=<...> \
   --granularity MONTHLY --metrics UnblendedCost
 ```
 
-**Expect**: tracking well under 20 AUD/month. Research estimated ~1.70. If it is above 5, something
+**Expect**: tracking well under 20 AUD/month. Research estimated ~0.95. If it is above 5, something
 is wrong — check for a NAT Gateway, a provisioned table, or log retention left at never-expire.
+
+### V14 — Load (SC-010)
+
+Drive 25 concurrent clients against the deployed stack, mixing result entry and dashboard reads.
+
+**Expect**: p95 under 2 seconds for both. This is the only scenario that needs the deployed
+environment rather than local — Lambda concurrency and DynamoDB on-demand behaviour do not reproduce
+against a local table.
 
 ---
 
 ## Definition of done
 
-- [ ] All thirteen scenarios pass
+- [ ] All fifteen scenarios pass
 - [ ] `pnpm test` green, including engine golden files and property tests
 - [ ] Budget alarm exists in the deployed account
 - [ ] No AWS resource exists that is not in the CDK app — a hand-created resource is a bug

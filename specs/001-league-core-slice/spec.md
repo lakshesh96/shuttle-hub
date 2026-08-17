@@ -10,6 +10,11 @@
 
 **Input**: User description: "Read product-brief.md, badminton_rating_algorithm.md and .specify/memory/constitution.md in full, then specify feature 001: the league core slice. In scope: player and admin accounts with role-based access and the persona switch (§3.1); admin creates a season with its rating settings (§6.5) and sessions with venue, date, court count and capacity; players register for and withdraw from a session with automatic waitlisting; rating carry-forward and the admin seeding task queue (§6.6); admin rating override (§6.7); an admin manually enters each round's doubles pairings and final scores; every completed match writes RatingEvents for all four players per the behaviour in §6.2 and the algorithm file; each player sees their rating, its trend, win/loss record and upcoming matches; all logged-in users see season standings ordered by rating and the session points winner separately (§6.3). Out of scope for this feature: automated round generation (feature 002), notifications, cost splitting, player-submitted results, singles. Doubles only — a side is always exactly two players and is never itself a rated entity."
 
+> **The Input above is the original invocation and is partly superseded.** It lists player-submitted
+> results as out of scope; they were promoted into scope on 2026-08-18 and are now User Story 8. The
+> Clarifications section below and the body of this specification govern. Where they and the Input
+> line disagree, the Input line is the stale one.
+
 **Normative references**: the rating formula is `badminton_rating_algorithm.md` and is not restated
 here. Governance is `.specify/memory/constitution.md` v1.4.0.
 
@@ -268,7 +273,7 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 - Fewer than four attendees are present — no match can be formed and the round cannot be created.
 - A player is added to a session mid-way through and joins from round 3 — their earlier absence produces no RatingEvents and does not count as byes.
 - A match is entered with a tied score — refused, because a match must have a winner. Abandonment is the route for a game that did not resolve.
-- A score is entered above the season's configured points-to-win — accepted, because deuce means a game to 21 can finish 24–22, but a score wildly beyond that range prompts a confirmation.
+- A score is entered above the season's configured points-to-win — accepted, because deuce means a game to 21 can finish 24–22, but any score above 30 prompts a confirmation before it is saved.
 - A rating computation would push a player below 0 or above 100 — the result is clamped to the scale and the clamping is recorded on the RatingEvent, so replay stays exact.
 - Two admins edit the same result concurrently — the second write is rejected rather than silently overwriting, and the admin is shown the current value.
 - A season ends while a session inside it is still open — the session completes and its results still write to that season.
@@ -382,7 +387,7 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 - **FR-072**: A RatingEvent MUST record the match where applicable, the rating before, the rating after, the delta, a reason, the acting admin where applicable, and a timestamp, and MUST be immutable once written.
 - **FR-073**: A player's current rating MUST be the value carried by their most recent RatingEvent, never a separately maintained running total.
 - **FR-074**: The rating calculation MUST be a function only of the four players' current ratings, the match result, and the season's rating settings. It MUST NOT read a clock, perform I/O, or consult randomness.
-- **FR-075**: Replaying every event of a season in chronological order MUST reproduce every player's current rating exactly.
+- **FR-075**: Replaying every recorded result, seeding, and override of a season in chronological order MUST reproduce every player's current rating exactly. These recorded inputs, not the computed RatingEvents, are what a replay reads.
 - **FR-076**: A side's strength MUST be the arithmetic mean of the current ratings of its two members.
 - **FR-077**: The rating change MUST be driven by the difference between the actual point differential and the point differential expected from the two sides' ratings, computed from the differential rather than from either side's absolute score.
 - **FR-078**: A match MUST be zero-sum before per-player volatility is applied: the base delta gained by one side MUST equal the base delta lost by the other, so the two sides never disagree about what happened.
@@ -392,7 +397,7 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 - **FR-082**: A player with fewer completed matches in the season than the provisional match threshold MUST have the volatility multiplier applied, causing their rating to move further than an established player's for the same result.
 - **FR-083**: Provisional status MUST be shown wherever that player's rating is displayed.
 - **FR-084**: Walkovers, retirements, and abandoned matches MUST record attendance, MUST NOT write a RatingEvent, and MUST NOT advance any player's provisional match count.
-- **FR-085**: Ratings MUST NOT decay for absence. A player who misses sessions MUST return with the rating they left with.
+- **FR-085**: Ratings MUST NOT decay for absence. A player who misses sessions MUST return with the rating they left with. This is the player-facing consequence of FR-087 rather than a separate rule; FR-087 is the testable form.
 - **FR-086**: A computed rating that would fall outside the 0–100 scale MUST be clamped to the scale, and the clamping MUST be recorded on the RatingEvent so that replay remains exact.
 - **FR-087**: System MUST NOT apply time decay, recency weighting, or any other rule under which a rating changes without a new event. A rating recomputed after any amount of elapsed time, with no new events, MUST be identical. Timestamps are recorded for audit, ordering, and replay only.
 - **FR-088**: The performance delta MUST be clamped to the season's margin cap before it affects any rating, so that overperformance beyond the cap produces no additional rating change. Between two evenly matched sides this means every result from 21–16 through 21–0 moves the rating identically.
@@ -442,7 +447,15 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 - **Match**: One game on one court in one round, between two sides.
 - **Side**: Exactly two players, existing for one match only. Never a rated entity and never carries a record.
 - **Result**: The final score of a match plus who recorded it and when, or a marker that the match was a walkover, retirement, or abandonment.
-- **RatingEvent**: An immutable record of one player's rating changing — match where applicable, before, after, delta, reason, acting admin where applicable, timestamp. Reasons include a match result, a seeding, and an admin override. The ordered set of these is the sole source of truth for any rating.
+- **LedgerEntry**: An immutable, ordered record of something that *causes* a rating to change — a match result, a seeding, or an admin override. The ledger is the input history a replay reads (FR-075), and is never modified: a correction appends an entry superseding an earlier one.
+- **RatingEvent**: An immutable record of one player's rating *having* changed — match where applicable, before, after, delta, reason, acting admin where applicable, timestamp. RatingEvents are computed from the ledger, and are what a player reads to see their current rating and its history.
+
+> **Unconfirmed and provisional are different things, and one player can be both.**
+> *Unconfirmed* means no admin has set their starting rating yet, so the engine is using the 50.0
+> placeholder — it is about where the number came from. *Provisional* means fewer than five completed
+> matches, so the volatility multiplier applies — it is about how fast the number is still moving. A
+> newcomer is both on day one; after five matches at a confirmed rating they are neither. FR-038 and
+> FR-083 each require their own indicator, and the interface must not merge them into one badge.
 - **AdminTask**: A unit of pending admin work surfaced as a queue in Admin view. In this feature the only type is "seed this player's rating", naming a player and a season. Created by the system, closed by an admin.
 - **AuditEntry**: An immutable record of an admin action that changed a result, rating, registration, or season setting — actor, timestamp, before, after.
 
@@ -452,7 +465,6 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 
 - **SC-001**: A full session runs from registration through the final round without any participant using an outside chat group to answer a logistics question.
 - **SC-002**: Admin effort to run a session, excluding result entry, is under 5 minutes.
-- **SC-014**: On a session where players enter their own scores, the admin records no results at all and the session still closes correctly.
 - **SC-003**: Entering the results for a 6-court round takes under 2 minutes, at no more than three taps per match.
 - **SC-004**: Replaying every event of a completed season from scratch reproduces 100% of current player ratings with zero discrepancies, including seasons containing seedings, overrides, and corrections.
 - **SC-005**: A corrected historical result propagates to every affected rating, and the correction is visible to every affected player, without any manual rating adjustment.
@@ -460,10 +472,11 @@ Then sign in as a fifth player not in the match and verify they cannot enter or 
 - **SC-007**: An admin can move between running the session and viewing their own player experience in a single action, with no re-authentication.
 - **SC-008**: Every screen is operable one-handed on a 375px-wide phone, verified across the registration, round entry, dashboard, and standings flows.
 - **SC-009**: With the network disabled, a player can still see their matches for the current session.
-- **SC-010**: 25 concurrent users on a session night experience no degradation in result entry or dashboard loading.
+- **SC-010**: With 25 concurrent users active on a session night, result entry and dashboard loads both complete within 2 seconds at the 95th percentile, measured from a phone on venue wifi.
 - **SC-011**: A player opening the app can find their current rating and their next session within 10 seconds without assistance.
 - **SC-012**: 100% of admin changes to results, ratings, registrations, and season settings are attributable to a named actor with before and after values.
 - **SC-013**: Steady-state monthly hosting cost remains under the constitutional ceiling of 20 AUD.
+- **SC-014**: On a session where players enter their own scores, the admin records no results at all and the session still closes correctly.
 
 ## Assumptions
 

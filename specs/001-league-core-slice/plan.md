@@ -9,16 +9,18 @@
 
 ## Summary
 
-A mobile-first web app that runs a weekly casual badminton league: accounts and roles, seasons with
-their rating settings, sessions with registration and a waitlist, admin-entered doubles pairings,
-scores entered by either an admin or the players on the court, and a per-player rating that updates
-after every match and can be replayed exactly from history.
+A mobile-first web app that runs a weekly casual badminton league: accounts and roles with an
+admin/player persona switch, seasons with their rating settings, sessions with registration, a
+waitlist and an explicit close, admin-entered doubles pairings, scores entered by either an admin or
+the players on the court, a shared schedule board, standings, an admin task queue for seeding new
+players' ratings, and a per-player rating that updates after every match and can be replayed exactly
+from history.
 
 The technical approach is dictated almost entirely by Principle II. A group of forty people playing
 four evenings a month, on a personal AWS account with a 20 AUD ceiling, means every component must
 cost nothing while idle. That yields: Lambda behind an HTTP API, DynamoDB on-demand, Cognito for
 identity, and a static React PWA on S3 and CloudFront — all TypeScript, all defined in one CDK app,
-with an estimated steady-state cost around 1.70 AUD/month.
+with an estimated steady-state cost around 0.95 AUD/month.
 
 The one genuinely interesting design problem is reconciling immutable rating events with
 recompute-on-correction. Resolved with a two-layer model: an append-only ledger of inputs, and rating
@@ -62,7 +64,7 @@ requirements
 | Principle | Gate | Pre-design | Post-design |
 |---|---|---|---|
 | **I. Ratings deterministic and replayable** | Engine is a pure function of `(ratings, result, settings)`; no I/O, clock, or randomness. Every change is an immutable event. Full rebuild reproduces current ratings exactly. Corrections recompute forward | PASS | **PASS** — enforced structurally by a zero-dependency package ([research.md](./research.md) §9) and a documented function contract ([contracts/rating-engine.md](./contracts/rating-engine.md)). Replay exactness and time invariance are named test obligations |
-| **II. Scale-to-zero and cost-capped** | No always-on compute, no NAT, no idle load balancer, no provisioned DB. Budget alarm before first deploy. ≤20 AUD/month. `ap-southeast-2` | PASS | **PASS** — Lambda deliberately kept out of a VPC so no NAT is possible; DynamoDB on-demand; static frontend. Estimated 1.70 AUD/month, ~8% of ceiling. Budget alarm is in the CDK app and is a checked item in [quickstart.md](./quickstart.md) |
+| **II. Scale-to-zero and cost-capped** | No always-on compute, no NAT, no idle load balancer, no provisioned DB. Budget alarm before first deploy. ≤20 AUD/month. `ap-southeast-2` | PASS | **PASS** — Lambda deliberately kept out of a VPC so no NAT is possible; DynamoDB on-demand; static frontend. Estimated 0.95 AUD/month, under 5% of ceiling. Budget alarm is in the CDK app and is a checked item in [quickstart.md](./quickstart.md) |
 | **III. Managed identity, zero hand-rolled auth** | No password hashing, session minting, or reset flows of ours. Authorisation server-side per request; client input untrusted | PASS | **PASS** — Cognito Hosted UI supplies all three. The JWT authorizer validates tokens before our code runs. Role is read from DynamoDB per request, never from a token claim, and the persona switch is never transmitted |
 | **IV. Mobile-first, court-ready** | Usable one-handed at 375px; tonight's matches render from cache offline; ≤3 taps per result; desktop is a scaled-up phone | PASS | **PASS** — PWA with a service worker scoped to exactly the two offline-required responses. Tap budget is a success criterion with a validation scenario |
 | **V. Admin actions audited and reversible** | Actor, timestamp, before/after on every admin change; visible to affected players; destructive ops are soft deletes | PASS | **PASS** — `AuditEntry` carries `affectedPlayerIds`, indexed for per-player retrieval. Recompute generations are retained rather than deleted, so a correction's history survives |
@@ -115,16 +117,19 @@ packages/
 
 apps/
 ├── api/                      # ONE Lambda, all routes
-│   └── src/
-│       ├── handler.ts        # Router
-│       ├── auth/             # Role lookup, per-request authorisation
-│       ├── routes/           # One module per resource group
-│       ├── repository/       # DynamoDB access, single-table key construction
-│       └── services/         # Ledger append, recompute orchestration, waitlist promotion
+│   ├── src/
+│   │   ├── handler.ts        # Router
+│   │   ├── auth/             # Role lookup, per-request authorisation
+│   │   ├── http/             # Zod boundary validation, error envelope
+│   │   ├── routes/           # One module per resource group
+│   │   ├── repository/       # DynamoDB access, single-table key construction
+│   │   └── services/         # Ledger append, recompute orchestration, waitlist promotion
+│   └── tests/                # Security, projection, and cascade tests
 └── web/                      # React + Vite PWA
     └── src/
         ├── routes/           # Dashboard, standings, board, session, admin
         ├── components/
+        ├── lib/              # Timezone and formatting helpers
         ├── offline/          # Service worker registration and staleness marking
         └── api/              # Typed client generated from packages/contracts
 ```

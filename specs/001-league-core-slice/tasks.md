@@ -79,7 +79,7 @@ computes against something already proven.
 
 ### Shared contracts
 
-- [ ] T021 [P] Zod schemas and derived TypeScript types for every entity in `packages/contracts/src/`, matching [data-model.md](./data-model.md) §2
+- [ ] T021 [P] Zod schemas and derived TypeScript types for every entity in `packages/contracts/src/`, matching [data-model.md](./data-model.md) §2, including 0–100 bounds on any admin-supplied rating and a refusal of tied match scores
 
 ### API foundation
 
@@ -115,7 +115,7 @@ and verify the persona switch changes the view without changing permissions.
 - [ ] T034 [US1] `POST /players/{id}/role` in `apps/api/src/routes/players.ts`, refusing self-grant
 - [ ] T035 [P] [US1] Security test in `apps/api/tests/privacy.test.ts` asserting `email` and `phone` are absent from the serialised response for a non-admin viewer — absent, not null
 - [ ] T036 [P] [US1] Security test in `apps/api/tests/authorization.test.ts` asserting a forged role claim or persona flag in a request grants nothing
-- [ ] T037 [US1] Persona switch component in `apps/web/src/components/PersonaSwitch.tsx` — client view state only, never sent to the server
+- [ ] T037 [US1] Persona switch component in `apps/web/src/components/PersonaSwitch.tsx` — client view state only, never sent to the server, and not rendered at all for a non-admin account
 - [ ] T038 [US1] Player view and Admin view route shells in `apps/web/src/routes/`, with the active persona unambiguous on screen
 
 **Checkpoint**: Login works, the privacy boundary holds, and personas switch.
@@ -176,9 +176,9 @@ obeying the engine invariants, and verify a full replay reproduces the same rati
 
 - [ ] T058 [P] [US4] Round and Match repositories in `apps/api/src/repository/rounds.ts` and `apps/api/src/repository/matches.ts`
 - [ ] T059 [US4] `POST /sessions/{id}/rounds` in `apps/api/src/routes/rounds.ts`, refusing a duplicate player in a round, a non-attendee, or fewer than four attendees, and recording byes
-- [ ] T060 [US4] `PUT /matches/{id}/result` in `apps/api/src/routes/matches.ts` — append to the ledger, call the engine, and write four rating events plus their projections in **one transaction**
+- [ ] T060 [US4] `PUT /matches/{id}/result` in `apps/api/src/routes/matches.ts` — refuse a tied score, append to the ledger, call the engine, and write four rating events plus their projections in **one transaction**
 - [ ] T061 [US4] `PUT /matches/{id}/outcome` in `apps/api/src/routes/matches.ts` for walkover, retirement, and abandonment — admin only, records attendance, writes no rating event, does not advance provisional counts
-- [ ] T062 [US4] Auto-close on the last recorded result in `apps/api/src/services/session-lifecycle.ts`
+- [ ] T062 [US4] Auto-close on the last recorded result in `apps/api/src/services/session-lifecycle.ts`, finalising the points winner and attendance and refusing any new round once closed
 - [ ] T063 [US4] `POST /sessions/{id}/close` in `apps/api/src/routes/sessions.ts` — `409` listing every unscored match unless `?force=true`
 - [ ] T064 [US4] `POST /sessions/{id}/reopen` in `apps/api/src/routes/sessions.ts`, audited
 - [ ] T065 [US4] Round entry and result entry UI in `apps/web/src/routes/admin/session.tsx`, at no more than three taps per result
@@ -199,7 +199,7 @@ that season standings and session points winner read as two distinct answers.
 - [ ] T067 [P] [US5] `GET /seasons/{id}/standings` in `apps/api/src/routes/standings.ts`, returning rating, win/loss record, and matches played, with provisional and unconfirmed flags
 - [ ] T068 [P] [US5] `GET /sessions/{id}/points` in `apps/api/src/routes/sessions.ts` for the session points winner
 - [ ] T069 [P] [US5] `GET /sessions/{id}/board` in `apps/api/src/routes/sessions.ts`, reading the current round from the server on every call
-- [ ] T070 [US5] Player dashboard in `apps/web/src/routes/dashboard.tsx` — rating, trend direction and size, record, upcoming matches, recent results
+- [ ] T070 [US5] Player dashboard in `apps/web/src/routes/dashboard.tsx` — rating, trend direction and size, record, upcoming matches, recent results. An unconfirmed player sees their rating presented as a placeholder awaiting admin confirmation, distinct from the provisional badge
 - [ ] T071 [US5] Standings UI in `apps/web/src/routes/standings.tsx`, with trend and win/loss conveyed by more than colour
 - [ ] T072 [US5] Schedule board UI in `apps/web/src/routes/board.tsx` — every court and every player, no polling and no open connection
 - [ ] T073 [US5] Service worker caching for the board and tonight's matches in `apps/web/src/offline/`, marking cached responses stale in the interface
@@ -232,11 +232,11 @@ can see why their rating moved.
 **Independent Test**: Record three sessions, correct a score in the first, verify every subsequent
 rating recomputes and a full replay reproduces the corrected values exactly.
 
-- [ ] T079 [US7] Result correction in `apps/api/src/routes/matches.ts` — append a superseding ledger entry, then run the recompute orchestrator from T051
+- [ ] T079 [US7] Result correction in `apps/api/src/routes/matches.ts` — append a superseding ledger entry, then run the recompute orchestrator from T051. **Both actor paths use this service**: an admin correcting an old result and a player amending their own match while the session is open produce the same recompute and the same audit trail, differing only in who is recorded as actor
 - [ ] T080 [US7] Soft delete for sessions, registrations, and results in `apps/api/src/repository/`, so nothing a player can see disappears without a trace
 - [ ] T081 [US7] Optimistic concurrency on session and match writes in `apps/api/src/repository/`, returning `409` with the current value on a version mismatch
 - [ ] T082 [P] [US7] `GET /audit/me` and `GET /audit` in `apps/api/src/routes/audit.ts`
-- [ ] T083 [US7] Correction visibility in `apps/web/src/routes/dashboard.tsx`, showing an affected player why their rating changed
+- [ ] T083 [US7] Rating-change visibility in `apps/web/src/routes/dashboard.tsx`, showing an affected player why their rating changed — covering admin corrections, overrides, and seeding recomputes alike
 - [ ] T084 [P] [US7] Test in `apps/api/tests/correction-cascade.test.ts` asserting a correction propagates to every affected rating and that a replay reproduces the recomputed values
 
 **Checkpoint**: Admin power over the standings is visible rather than merely well-intentioned.
@@ -268,9 +268,10 @@ runs long, this is the one to cut without touching anything else.
 - [ ] T090 [P] Accessibility pass to WCAG 2.1 AA across `apps/web/src/` — contrast, touch target sizes, no meaning by colour alone
 - [ ] T091 [P] One-handed 375px audit across registration, round entry, dashboard, standings, and board in `apps/web/src/`
 - [ ] T092 Deploy to `ap-southeast-2` and verify the Budget alarm exists with `aws budgets describe-budgets`, per [quickstart.md](./quickstart.md)
-- [ ] T093 Run every validation scenario V1–V13 in [quickstart.md](./quickstart.md)
+- [ ] T093 Run every validation scenario V1–V14 in [quickstart.md](./quickstart.md)
 - [ ] T094 [P] Write `README.md` at repo root with the deploy runbook and local development instructions
-- [ ] T095 Check actual spend against the 1.70 AUD/month estimate after one week of real use, per [quickstart.md](./quickstart.md) V13
+- [ ] T095 Check actual spend against the 0.95 AUD/month estimate after one week of real use, per [quickstart.md](./quickstart.md) V13
+- [ ] T096 Verify SC-010 with a load check against the deployed stack — 25 concurrent clients driving result entry and dashboard reads, asserting p95 under 2 seconds, scripted in `infra/scripts/loadcheck.ts`
 
 ---
 
