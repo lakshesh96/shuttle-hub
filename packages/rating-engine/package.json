@@ -1,0 +1,12 @@
+{
+  "name": "@shuttle-hub/rating-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "//": "dependencies MUST stay empty. Constitution Principle I requires this engine to be a pure function performing no I/O, reading no clock, and consulting no randomness. An empty dependency block makes that a build constraint rather than a review convention. tests/purity.test.ts enforces it.",
+  "dependencies": {}
+}

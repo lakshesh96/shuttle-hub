@@ -254,6 +254,24 @@ depends on the hostname, so switching later is a CloudFront alias and a DNS reco
 CDK alongside everything else. Log retention is set explicitly to 14 days, because CloudWatch's
 default of "never expire" is the most common way small AWS projects develop a slow leak.
 
+### Two things discovered when the budget was actually deployed, 2026-08-18
+
+**The account bills in USD, and AWS Budgets rejects any other unit.** `AUD is not in the supported
+unit set: [USD]`. The constitutional ceiling of 20 AUD is therefore expressed as **12 USD**, derived
+from a deliberately pessimistic rate of 0.60 USD/AUD rather than spot. Rounding down matters: at spot
+(~0.65) a 13 USD budget would sit *above* 20 AUD, so the alarm would fire only after the ceiling had
+already been breached. At 12 USD the alarm fires at or before the ceiling across every plausible rate.
+Revisit if AUD/USD moves durably below 0.60.
+
+**The account is shared with another project.** A pre-existing `jarvis-network-monthly` budget sits in
+the same account. This means an unfiltered budget over-counts — shuttle-hub gets blamed for spend it
+did not cause. The budget is deliberately left unfiltered for now, because that errs toward alarming
+early rather than never. Every resource is tagged `project=shuttle-hub` from the first deploy so the
+precise figure is available later; switching the budget to a `TagKeyValue` filter needs the cost
+allocation tag activated at account level, which AWS only permits once a billable resource carries
+the tag, and then takes up to 24 hours to populate. A filter enabled before that matches nothing, and
+a budget matching nothing never alarms.
+
 ---
 
 ## 12. New dependency and service justifications

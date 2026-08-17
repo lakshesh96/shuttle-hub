@@ -35,13 +35,13 @@ Monorepo per [plan.md](./plan.md): `infra/`, `packages/rating-engine/`, `package
 
 **Purpose**: Workspace, toolchain, and the structural guard that keeps the rating engine pure
 
-- [ ] T001 Initialize pnpm workspace at repo root — `pnpm-workspace.yaml`, root `package.json`, `.nvmrc` pinning Node 22
-- [ ] T002 [P] Shared TypeScript config in `tsconfig.base.json` with strict mode enabled
-- [ ] T003 [P] ESLint and Prettier configuration in `eslint.config.js` and `.prettierrc`
-- [ ] T004 [P] Vitest workspace config in `vitest.workspace.ts`, exposing a `test:engine` project that runs only `packages/rating-engine`
-- [ ] T005 Create package skeletons with their `package.json` files: `packages/rating-engine/`, `packages/contracts/`, `apps/api/`, `apps/web/`, `infra/`
-- [ ] T006 [P] Declare an empty `dependencies` block in `packages/rating-engine/package.json`, and add a guard test in `packages/rating-engine/tests/purity.test.ts` asserting the block stays empty — this is what makes Principle I structural rather than advisory
-- [ ] T007 [P] Root scripts in `package.json`: `dev`, `build`, `test`, `test:engine`, `lint`
+- [x] T001 Initialize pnpm workspace at repo root — `pnpm-workspace.yaml`, root `package.json`, `.nvmrc` pinning Node 22
+- [x] T002 [P] Shared TypeScript config in `tsconfig.base.json` with strict mode enabled
+- [x] T003 [P] ESLint and Prettier configuration in `eslint.config.js` and `.prettierrc`
+- [x] T004 [P] Vitest workspace config in `vitest.workspace.ts`, exposing a `test:engine` project that runs only `packages/rating-engine`
+- [x] T005 Create package skeletons with their `package.json` files: `packages/rating-engine/`, `packages/contracts/`, `apps/api/`, `apps/web/`, `infra/`
+- [x] T006 [P] Declare an empty `dependencies` block in `packages/rating-engine/package.json`, and add a guard test in `packages/rating-engine/tests/purity.test.ts` asserting the block stays empty — this is what makes Principle I structural rather than advisory
+- [x] T007 [P] Root scripts in `package.json`: `dev`, `build`, `test`, `test:engine`, `lint`
 
 ---
 
@@ -70,11 +70,11 @@ computes against something already proven.
 
 ### Infrastructure
 
-- [ ] T015 [P] CDK app scaffold in `infra/bin/shuttle-hub.ts` and `infra/cdk.json`, pinned to `ap-southeast-2`
+- [x] T015 [P] CDK app scaffold in `infra/bin/shuttle-hub.ts` and `infra/cdk.json`, pinned to `ap-southeast-2`
 - [ ] T016 [P] DynamoDB table `shuttle-hub` with `gsi1`, on-demand billing, point-in-time recovery, in `infra/lib/data-stack.ts`
 - [ ] T017 [P] Cognito user pool, Hosted UI domain, and app client in `infra/lib/auth-stack.ts`
-- [ ] T018 [P] **AWS Budget alarm at 20 AUD** and CloudWatch log retention of 14 days in `infra/lib/ops-stack.ts` — Principle II requires this to exist before the first deploy, so it is not a follow-up
-- [ ] T019 HTTP API, Cognito JWT authorizer, and the single Lambda in `infra/lib/api-stack.ts` (depends on T016, T017)
+- [x] T018 [P] **AWS Budget alarm** in `infra/lib/ops-stack.ts` — Principle II requires this to exist before the first deploy, so it is not a follow-up. Deployed 2026-08-18 as 12 USD, the 20 AUD ceiling converted at a pessimistic rate because AWS Budgets accepts only the account's billing currency
+- [ ] T019 HTTP API, Cognito JWT authorizer, and the single Lambda in `infra/lib/api-stack.ts` (depends on T016, T017), with the Lambda log group set to 14-day retention — CloudWatch defaults to never-expire, which is how small projects develop a slow leak
 - [ ] T020 [P] S3 bucket and CloudFront distribution in `infra/lib/web-stack.ts`
 
 ### Shared contracts
@@ -271,7 +271,8 @@ runs long, this is the one to cut without touching anything else.
 - [ ] T093 Run every validation scenario V1–V14 in [quickstart.md](./quickstart.md)
 - [ ] T094 [P] Write `README.md` at repo root with the deploy runbook and local development instructions
 - [ ] T095 Check actual spend against the 0.95 AUD/month estimate after one week of real use, per [quickstart.md](./quickstart.md) V13
-- [ ] T096 Verify SC-010 with a load check against the deployed stack — 25 concurrent clients driving result entry and dashboard reads, asserting p95 under 2 seconds, scripted in `infra/scripts/loadcheck.ts`
+- [ ] T096 Switch the budget in `infra/lib/ops-stack.ts` from unfiltered to a `TagKeyValue` filter on `project$shuttle-hub`, once `aws ce update-cost-allocation-tags-status` succeeds and cost data has populated — the account is shared, so the unfiltered budget currently over-counts
+- [ ] T097 Verify SC-010 with a load check against the deployed stack — 25 concurrent clients driving result entry and dashboard reads, asserting p95 under 2 seconds, scripted in `infra/scripts/loadcheck.ts`
 
 ---
 

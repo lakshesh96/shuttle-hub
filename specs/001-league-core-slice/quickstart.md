@@ -30,22 +30,41 @@ it ever needs credentials, something has been imported that Principle I forbids.
 ## Deploy
 
 ```bash
-pnpm build
-pnpm dlx cdk bootstrap aws://<account>/ap-southeast-2   # first time only
-pnpm dlx cdk deploy
+export AWS_PROFILE=lakshesh-personal-shuttle-hub   # NOT the default profile; see note below
+pnpm install
+
+cd infra
+pnpm exec cdk bootstrap aws://611651385338/ap-southeast-2 \
+  -c alertEmail=<you@example.com>                  # first time only
+pnpm exec cdk deploy --all -c alertEmail=<you@example.com>
 ```
 
-One command from a clean account, as Principle II requires. The stack creates the Cognito pool, the
-DynamoDB table, the Lambda, the HTTP API, the S3 bucket and CloudFront distribution, **and the AWS
-Budget alarm at 20 AUD** — the alarm is not optional and not a follow-up task.
+**Profile matters.** The shell environment sets `AWS_PROFILE` to a different project's profile, which
+overrides the `default` in `~/.aws/config`. Confirm before deploying:
+
+```bash
+aws sts get-caller-identity   # must show arn:aws:iam::611651385338:user/shuttle-hub
+```
+
+**`alertEmail` is required context** and is deliberately not committed — the CDK app throws without it.
+
+The stacks create the Cognito pool, the DynamoDB table, the Lambda, the HTTP API, the S3 bucket and
+CloudFront distribution, **and the AWS Budget alarm** — the alarm is not optional and not a follow-up
+task. Deploy `ShuttleHubOps` first and alone; a budget created after the resources it guards has
+already missed its chance.
 
 **Verify before anything else:**
 
 ```bash
-aws budgets describe-budgets --account-id <account> --region ap-southeast-2
+aws budgets describe-budgets --account-id 611651385338 \
+  --query 'Budgets[?BudgetName==`shuttle-hub-monthly-ceiling`]'
 ```
 
-If no budget exists, stop and fix the stack. Deploying without it violates Principle II.
+Expect a `COST` / `MONTHLY` budget of **12 USD** with four notifications (actual at 50/80/100%,
+forecast at 100%). Twelve USD is the 20 AUD constitutional ceiling converted at a pessimistic
+0.60 rate — AWS Budgets only accepts the account's billing currency, and rounding down means the
+alarm fires before the ceiling rather than after. If no budget exists, stop and fix the stack.
+Deploying without it violates Principle II.
 
 ---
 
